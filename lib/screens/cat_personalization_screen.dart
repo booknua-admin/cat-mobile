@@ -263,70 +263,74 @@ class _CatPersonalizationScreenState extends State<CatPersonalizationScreen> {
         const SizedBox(height: 30),
         _buildLogo(),
         const SizedBox(height: 40),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 20),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.95),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              const Text(
-                'What interests you?',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF2D1B4E),
-                ),
-              ),
-              const SizedBox(height: 24),
-              ..._interests.map((interest) => _buildInterestTile(interest)),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _selectedInterests.length >= 3
-                      ? () {
-                          setState(() {
-                            _isLoading = true;
-                          });
-                          Future.delayed(const Duration(seconds: 2), () {
-                            Navigator.pushNamed(context, '/search');
-                          });
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6B2FB8),
-                    disabledBackgroundColor: Colors.grey[300],
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.95),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
                   ),
-                  child: Text(
-                    'Select at least 3 to continue',
+                ],
+              ),
+              child: Column(
+                children: [
+                  const Text(
+                    'What interests you?',
                     style: TextStyle(
-                      color: _selectedInterests.length >= 3 
-                          ? Colors.white 
-                          : Colors.grey[600],
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF2D1B4E),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  ..._interests.map((interest) => _buildInterestTile(interest)),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: ElevatedButton(
+                      onPressed: _selectedInterests.length >= 3
+                          ? () {
+                              setState(() {
+                                _isLoading = true;
+                              });
+                              Future.delayed(const Duration(seconds: 2), () {
+                                Navigator.pushNamed(context, '/search');
+                              });
+                            }
+                          : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6B2FB8),
+                        disabledBackgroundColor: Colors.grey[300],
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                      ),
+                      child: Text(
+                        'Select at least 3 to continue',
+                        style: TextStyle(
+                          color: _selectedInterests.length >= 3 
+                              ? Colors.white 
+                              : Colors.grey[600],
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(height: 20),
         _buildPageIndicator(),
         const SizedBox(height: 40),
       ],

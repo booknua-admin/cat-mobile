@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import '../models/chat_message.dart';
+import '../services/chat_service.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -11,27 +13,13 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final ChatService _chatService = ChatService();
   bool _hasSearched = false;
   bool _showKeyboard = true;
   bool _showRedditThreads = false;
-
-  final List<Map<String, dynamic>> _redditThreads = [
-    {
-      'title': 'Headline for cat related threads',
-      'preview': 'Lorem Ipsum is simply dummy text typesetting of the printing and...',
-      'image': '🐱',
-    },
-    {
-      'title': 'Headline for cat related threads',
-      'preview': 'Lorem Ipsum is simply dummy text typesetting of the printing and...',
-      'image': '😺',
-    },
-    {
-      'title': 'Headline for cat related threads',
-      'preview': 'Lorem Ipsum is simply dummy text typesetting of the printing and...',
-      'image': '🐈',
-    },
-  ];
+  List<ChatMessage> _messages = [];
+  ChatResponse? _currentResponse;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -39,6 +27,21 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _searchFocus.requestFocus();
     });
+    _chatService.messagesStream.listen((messages) {
+      setState(() {
+        _messages = messages;
+        if (messages.isNotEmpty && !messages.last.isUser) {
+          _currentResponse = messages.last.response;
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
   }
 
   @override
@@ -160,9 +163,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       onSubmitted: (value) {
                         if (value.isNotEmpty) {
-                          setState(() {
-                            _hasSearched = true;
-                          });
+                          _sendMessage(value);
                         }
                       },
                     ),
@@ -184,9 +185,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       icon: const Icon(Icons.arrow_upward, color: Colors.white),
                       onPressed: () {
                         if (_searchController.text.isNotEmpty) {
-                          setState(() {
-                            _hasSearched = true;
-                          });
+                          _sendMessage(_searchController.text);
                         }
                       },
                     ),
@@ -227,6 +226,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   setState(() {
                     _hasSearched = false;
                     _searchController.clear();
+                    _chatService.clearMessages();
+                    _messages = [];
+                    _currentResponse = null;
                   });
                 },
               ),
@@ -258,14 +260,27 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _buildUserMessage('What vaccines are important for my newly adopted cat?'),
-              const SizedBox(height: 16),
-              _buildMochiResponse(),
-            ],
-          ),
+          child: _isLoading && _messages.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      for (final message in _messages) ...[
+                        if (message.isUser)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _buildUserMessage(message.content),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _buildMochiResponseDynamic(message.response!),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
         ),
         _buildChatInput(),
       ],
@@ -291,6 +306,96 @@ class _SearchScreenState extends State<SearchScreen> {
               color: Colors.white,
               fontSize: 15,
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _sendMessage(String message) async {
+    setState(() {
+      _hasSearched = true;
+      _isLoading = true;
+    });
+    _searchController.clear();
+    await _chatService.sendMessage(message);
+    setState(() {
+      _isLoading = false;
+    });
+  }
+
+  Widget _buildMochiResponseDynamic(ChatResponse response) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 5,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                response.title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF2D1B4E),
+                ),
+              ),
+              const SizedBox(height: 16),
+              ...response.sections.map((section) => Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _buildVaccineItem(
+                  section.title,
+                  section.description,
+                  section.schedule ?? '',
+                ),
+              )),
+              if (response.redditThreadCount != null) ...[  
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.thumb_up_outlined, size: 20),
+                          onPressed: () {},
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.thumb_down_outlined, size: 20),
+                          onPressed: () {},
+                        ),
+                      ],
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _showRedditThreads = true;
+                        });
+                      },
+                      child: Text(
+                        '${response.redditThreadCount} Reddit threads referenced',
+                        style: const TextStyle(
+                          color: Color(0xFF8B3FDB),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -434,6 +539,10 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildRedditResults() {
+    if (_currentResponse == null || _currentResponse!.redditThreads == null) {
+      return const Center(child: Text('No Reddit threads available'));
+    }
+    
     return Column(
       children: [
         const SizedBox(height: 20),
@@ -491,7 +600,8 @@ class _SearchScreenState extends State<SearchScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _buildUserMessage('What vaccines are important for my newly adopted cat?'),
+              if (_messages.isNotEmpty && _messages.first.isUser)
+                _buildUserMessage(_messages.first.content),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -509,38 +619,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF8B3FDB).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: const [
-                              Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
-                              Text(
-                                'Schedule:',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Usually two doses spaced 3-4 weeks apart in kittenhood, then a booster a year later. Beyond that, revaccination depends on risk.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      _currentResponse!.title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF2D1B4E),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Row(
@@ -562,16 +647,16 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     const Divider(),
                     const SizedBox(height: 12),
-                    const Text(
-                      '8 Reddit threads referenced',
-                      style: TextStyle(
+                    Text(
+                      '${_currentResponse!.redditThreadCount} Reddit threads referenced',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF2D1B4E),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    ..._redditThreads.map((thread) => _buildRedditThread(thread)),
+                    ..._currentResponse!.redditThreads!.map((thread) => _buildRedditThreadDynamic(thread)),
                   ],
                 ),
               ),
@@ -580,6 +665,62 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         _buildChatInput(),
       ],
+    );
+  }
+
+  Widget _buildRedditThreadDynamic(RedditThread thread) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Center(
+              child: Text(
+                thread.emoji,
+                style: const TextStyle(fontSize: 24),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  thread.title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF2D1B4E),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  thread.preview,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[600],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
